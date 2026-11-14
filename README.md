@@ -36,7 +36,21 @@ Le formulaire de contact enregistre les messages dans la base de données ; il n
 
 ## Configuration de déploiement
 
-Définissez `DJANGO_SECRET_KEY` avec une clé secrète propre à l’environnement, `DJANGO_DEBUG=0` et `DJANGO_ALLOWED_HOSTS` avec les noms d’hôtes autorisés avant de déployer. Configurez également HTTPS et la collecte des fichiers statiques pour votre hébergeur.
+### Déployer sur Render
+
+Le service Web et sa base PostgreSQL doivent utiliser la même région. Dans les paramètres du service Render, indiquez :
+
+- **Build Command** : `./build.sh`
+- **Start Command** : `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
+- **`DATABASE_URL`** : l’URL interne de la base PostgreSQL Render, disponible dans le menu **Connect** de la base.
+- **`DJANGO_SECRET_KEY`** : une valeur générée dans Render, jamais une clé enregistrée dans le dépôt.
+- **`DJANGO_DEBUG`** : `0`
+
+Le script `build.sh` installe les dépendances, collecte les fichiers statiques et applique les migrations. Render fournit automatiquement le nom d’hôte du service ; le projet l’ajoute aux hôtes et origines CSRF autorisés.
+
+Les fichiers téléversés dans `media/` restent exclus de Git. Il faut les téléverser à nouveau dans l’administration Render ou configurer un stockage persistant pour conserver la photo de profil entre les déploiements.
+
+Pour un autre hébergeur, définissez `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS` et `DATABASE_URL` dans sa configuration d’environnement. Configurez aussi HTTPS et, si nécessaire, `DJANGO_CSRF_TRUSTED_ORIGINS`.
 
 
 ## Vérifications
