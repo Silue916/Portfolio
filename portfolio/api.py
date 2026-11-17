@@ -1,11 +1,33 @@
 import json
 
+from django.core.cache import cache
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from .forms import ContactForm
 from .models import Profile, Project, Skill
+
+CONTACT_RATE_LIMIT = 5
+CONTACT_RATE_WINDOW = 3600  # secondes
+
+
+def _client_ip(request):
+    forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
+    if forwarded_for:
+        return forwarded_for.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR", "")
+
+
+def _count_and_check_rate_limit(request):
+    """Incrémente le compteur par IP et dit si la limite est dépassée."""
+    key = f"api-contact:{_client_ip(request)}"
+    try:
+        count = cache.incr(key)
+    except ValueError:
+        count = 1
+        cache.set(key, count, CONTACT_RATE_WINDOW)
+    return count > CONTACT_RATE_LIMIT
 
 
 @require_GET
@@ -70,10 +92,15 @@ def contact(request):
     if not isinstance(payload, dict):
         return JsonResponse({"detail": "Corps JSON invalide."}, status=400)
 
-    honeypot = str(payload.pop("website", "") or "").strip()
-    if honeypot:
-        # Réponse identique à un succès, sans enregistrement : ne rien révéler aux robots.
+    # Robots : réponse identique à un succès, sans enregistrement ni comptage.
+    if str(payload.pop("website", "") or "").strip():
         return JsonResponse({"ok": True}, status=201)
+
+    if _count_and_check_rate_limit(request):
+        return JsonResponse(
+            {"ok": False, "detail": "Trop de messages envoyés. Réessayez plus tard."},
+            status=429,
+        )
 
     form = ContactForm(payload)
     if form.is_valid():

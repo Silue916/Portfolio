@@ -3,6 +3,8 @@ import json
 import tempfile
 from pathlib import Path
 
+from django.core.cache import cache
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -15,6 +17,61 @@ TINY_PNG = (
 
 
 class ApiTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_api_contact_rate_limits_after_five_messages_from_same_ip(self):
+        payload = {
+            "name": "Camille",
+            "email": "camille@example.com",
+            "subject": "Collaboration",
+            "message": "Bonjour !",
+        }
+
+        for _ in range(5):
+            response = self.client.post(
+                "/api/contact/", data=json.dumps(payload), content_type="application/json"
+            )
+            self.assertEqual(response.status_code, 201)
+
+        response = self.client.post(
+            "/api/contact/", data=json.dumps(payload), content_type="application/json"
+        )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertFalse(response.json()["ok"])
+        self.assertEqual(ContactMessage.objects.count(), 5)
+
+    def test_api_contact_honeypot_does_not_consume_rate_limit(self):
+        spam = {
+            "name": "Robot",
+            "email": "robot@example.com",
+            "subject": "Spam",
+            "message": "Achetez mes chaussures",
+            "website": "http://spam.example",
+        }
+        valid = {
+            "name": "Camille",
+            "email": "camille@example.com",
+            "subject": "Collaboration",
+            "message": "Bonjour !",
+        }
+
+        for _ in range(5):
+            self.assertEqual(
+                self.client.post(
+                    "/api/contact/", data=json.dumps(spam), content_type="application/json"
+                ).status_code,
+                201,
+            )
+
+        response = self.client.post(
+            "/api/contact/", data=json.dumps(valid), content_type="application/json"
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(ContactMessage.objects.count(), 1)
+
     def test_api_profile_returns_profile_fields_as_json(self):
         Profile.objects.create(name="Camille", role="Développeuse web", theme="violet")
 
