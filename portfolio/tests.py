@@ -1,4 +1,5 @@
 import base64
+import json
 import tempfile
 from pathlib import Path
 
@@ -11,6 +12,118 @@ from .models import ContactMessage, Profile, Project, Skill
 TINY_PNG = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
 )
+
+
+class ApiTests(TestCase):
+    def test_api_profile_returns_profile_fields_as_json(self):
+        Profile.objects.create(name="Camille", role="Développeuse web", theme="violet")
+
+        response = self.client.get("/api/profile/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/json")
+        data = response.json()
+        self.assertEqual(data["name"], "Camille")
+        self.assertEqual(data["role"], "Développeuse web")
+        self.assertEqual(data["theme"], "violet")
+        self.assertIsNone(data["photo"])
+
+    def test_api_profile_photo_is_an_absolute_url(self):
+        photo = SimpleUploadedFile(
+            "portrait.png", base64.b64decode(TINY_PNG), content_type="image/png"
+        )
+        Profile.objects.create(name="Camille", photo=photo)
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = self.client.get("/api/profile/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            response.json()["photo"].startswith("http://testserver/media/profile/")
+        )
+
+    def test_api_projects_returns_projects_in_order_with_technology_list(self):
+        Project.objects.create(title="Second", summary="b", order=2)
+        Project.objects.create(
+            title="Premier",
+            summary="a",
+            technologies="Django, React",
+            featured=True,
+            order=1,
+        )
+
+        response = self.client.get("/api/projects/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/json")
+        data = response.json()
+        self.assertEqual([project["title"] for project in data], ["Premier", "Second"])
+        self.assertEqual(data[0]["technologies"], ["Django", "React"])
+        self.assertTrue(data[0]["featured"])
+        self.assertFalse(data[1]["featured"])
+
+    def test_api_skills_returns_skills_with_proficiency(self):
+        Skill.objects.create(name="Django", category="backend", proficiency=80)
+
+        response = self.client.get("/api/skills/")
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data, [
+            {
+                "name": "Django",
+                "category": "backend",
+                "category_label": "Back-end",
+                "proficiency": 80,
+            }
+        ])
+
+    def test_api_contact_saves_valid_message(self):
+        response = self.client.post(
+            "/api/contact/",
+            data=json.dumps({
+                "name": "Camille",
+                "email": "camille@example.com",
+                "subject": "Collaboration",
+                "message": "Bonjour !",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.json()["ok"])
+        self.assertEqual(ContactMessage.objects.count(), 1)
+
+    def test_api_contact_rejects_invalid_payload_with_field_errors(self):
+        response = self.client.post(
+            "/api/contact/",
+            data=json.dumps({"email": "pas-un-email", "message": ""}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        data = response.json()
+        self.assertFalse(data["ok"])
+        self.assertIn("email", data["errors"])
+        self.assertIn("message", data["errors"])
+        self.assertEqual(ContactMessage.objects.count(), 0)
+
+    def test_api_contact_honeypot_fills_are_silently_accepted_without_saving(self):
+        response = self.client.post(
+            "/api/contact/",
+            data=json.dumps({
+                "name": "Robot",
+                "email": "robot@example.com",
+                "subject": "Spam",
+                "message": "Achetez mes chaussures",
+                "website": "http://spam.example",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(ContactMessage.objects.count(), 0)
 
 
 class MediaServingTests(TestCase):
