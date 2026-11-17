@@ -11,9 +11,26 @@ def media(request, path):
     return static_serve(request, path, document_root=settings.MEDIA_ROOT)
 
 
+def app_icon(name):
+    """Sert une icône de l'app à la racine, même hors DEBUG (ex. favicon)."""
+
+    def view(request):
+        return static_serve(
+            request, name, document_root=settings.BASE_DIR / "static" / "portfolio"
+        )
+
+    return view
+
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("portfolio.urls")),
+]
+
+urlpatterns += [
+    path("favicon.ico", app_icon("favicon.ico")),
+    path("apple-touch-icon.png", app_icon("apple-touch-icon.png")),
+    path("apple-touch-icon-precomposed.png", app_icon("apple-touch-icon-precomposed.png")),
 ]
 
 if settings.MEDIA_URL:

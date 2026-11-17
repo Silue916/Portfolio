@@ -201,6 +201,35 @@ class MediaServingTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+class FaviconTests(TestCase):
+    def test_favicon_served_at_root_even_when_debug_is_disabled(self):
+        with override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"]):
+            response = self.client.get("/favicon.ico")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_apple_touch_icon_served_at_root_even_when_debug_is_disabled(self):
+        with override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"]):
+            response = self.client.get("/apple-touch-icon.png")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_apple_touch_icon_precomposed_served_at_root_even_when_debug_is_disabled(self):
+        with override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"]):
+            response = self.client.get("/apple-touch-icon-precomposed.png")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_homepage_declares_icon_links(self):
+        Profile.objects.create(name="Camille", role="Développeuse web")
+
+        response = self.client.get(reverse("home"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'rel="icon"')
+        self.assertContains(response, 'rel="apple-touch-icon"')
+
+
 class PortfolioHomeTests(TestCase):
     def test_homepage_renders_profile_and_content(self):
         Profile.objects.create(name="Camille", skills_intro="Mes outils créatifs")
