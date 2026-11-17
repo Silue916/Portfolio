@@ -1,10 +1,34 @@
 import base64
+import tempfile
+from pathlib import Path
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import ContactMessage, Profile, Project, Skill
+
+TINY_PNG = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+)
+
+
+class MediaServingTests(TestCase):
+    def test_media_file_served_even_when_debug_is_disabled(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            profile_dir = Path(media_root) / "profile"
+            profile_dir.mkdir()
+            (profile_dir / "portrait-test.png").write_bytes(base64.b64decode(TINY_PNG))
+
+            with override_settings(
+                DEBUG=False,
+                ALLOWED_HOSTS=["testserver"],
+                MEDIA_ROOT=Path(media_root),
+                MEDIA_URL="/media/",
+            ):
+                response = self.client.get("/media/profile/portrait-test.png")
+
+        self.assertEqual(response.status_code, 200)
 
 
 class PortfolioHomeTests(TestCase):
