@@ -412,6 +412,36 @@ class AdminTwoFactorTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.client.get("/admin/").status_code, 200)
 
+    def test_browser_like_login_selects_device_from_page(self):
+        """Un navigateur choisit l'appareil dans la liste rendue par la page."""
+        import re
+
+        from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+
+        user = get_user_model().objects.get(username="Silue916")
+        device = StaticDevice.objects.create(user=user, name="Secours", confirmed=True)
+        StaticToken.objects.create(device=device, token="SECOURS1234567")
+
+        response = self._login_password_only()
+        self.assertEqual(response.status_code, 200)
+        match = re.search(r'<option value="([^"]+)">Secours</option>', response.content.decode())
+        self.assertIsNotNone(
+            match, "La liste des appareils 2FA n'est pas rendue après le mot de passe."
+        )
+
+        response = self.client.post(
+            "/admin/login/",
+            {
+                "username": "Silue916",
+                "password": "MotDePasse!42",
+                "otp_device": match.group(1),
+                "otp_token": "SECOURS1234567",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+
 
 class PortfolioHomeTests(TestCase):
     def test_homepage_renders_profile_and_content(self):
