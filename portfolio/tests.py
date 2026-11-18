@@ -512,12 +512,18 @@ class AccountRecoverySettingsTests(SimpleTestCase):
 
         self.assertEqual(settings.PASSWORD_RESET_TIMEOUT, 3600)
 
-    def test_smtp_email_is_configured(self):
+    def test_email_is_sent_through_resend_api(self):
+        """L'envoi passe par l'API HTTPS Resend (SMTP bloqué sur Render)."""
+        import os
+
         from django.conf import settings
 
-        self.assertEqual(settings.EMAIL_HOST, "smtp.gmail.com")
-        self.assertEqual(settings.EMAIL_PORT, 587)
-        self.assertTrue(settings.EMAIL_USE_TLS)
+        self.assertIn("RESEND_API_KEY", settings.ANYMAIL)
+        self.assertEqual(
+            settings.ANYMAIL["RESEND_API_KEY"], os.environ.get("RESEND_API_KEY", "")
+        )
+        self.assertIn("onboarding@resend.dev", settings.DEFAULT_FROM_EMAIL)
+        self.assertEqual(settings.EMAIL_TIMEOUT, 10)
 
 
 class PortfolioHomeTests(TestCase):

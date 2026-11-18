@@ -138,16 +138,18 @@ USE_I18N = True
 USE_TZ = True
 
 # Email : récupération de compte (mot de passe oublié).
-# Les identifiants viennent de variables d'environnement — jamais du dépôt.
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+# Render (plan gratuit) bloque les ports SMTP : l'envoi passe par l'API HTTPS
+# de Resend. La clé vient d'une variable d'environnement — jamais du dépôt.
+EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+ANYMAIL = {
+    "RESEND_API_KEY": os.environ.get("RESEND_API_KEY", ""),
+}
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", "Portfolio <onboarding@resend.dev>"
+)
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # Ne jamais bloquer un worker si le réseau email ne répond pas.
 EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "webmaster@localhost")
-SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # Le lien de réinitialisation expire au bout d'une heure.
 PASSWORD_RESET_TIMEOUT = 3600
 
