@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from .models import ContactMessage, Profile, Project, Skill
@@ -461,6 +461,55 @@ class AdminTwoFactorTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.client.get("/admin/").status_code, 200)
+
+
+class AdminPasswordResetRateLimitTests(TestCase):
+    """La récupération par email est protégée contre le spam."""
+
+    def _post_reset(self, email="foungnigueyayasilue916@gmail.com"):
+        return self.client.post("/admin/password_reset/", {"email": email})
+
+    def test_sixth_reset_request_is_rate_limited(self):
+        cache.clear()
+        for _ in range(5):
+            self.assertEqual(self._post_reset().status_code, 302)
+
+        self.assertEqual(self._post_reset().status_code, 429)
+
+    def test_get_page_stays_available_when_limited(self):
+        cache.clear()
+        for _ in range(5):
+            self._post_reset()
+
+        self.assertEqual(self.client.get("/admin/password_reset/").status_code, 200)
+
+    def test_reset_email_is_sent_to_the_admin_address(self):
+        cache.clear()
+        get_user_model().objects.create_superuser(
+            "Silue916", "foungnigueyayasilue916@gmail.com", "MotDePasse!42"
+        )
+
+        from django.core import mail
+
+        response = self._post_reset("foungnigueyayasilue916@gmail.com")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["foungnigueyayasilue916@gmail.com"])
+
+
+class AccountRecoverySettingsTests(SimpleTestCase):
+    def test_reset_link_expires_after_one_hour(self):
+        from django.conf import settings
+
+        self.assertEqual(settings.PASSWORD_RESET_TIMEOUT, 3600)
+
+    def test_smtp_email_is_configured(self):
+        from django.conf import settings
+
+        self.assertEqual(settings.EMAIL_HOST, "smtp.gmail.com")
+        self.assertEqual(settings.EMAIL_PORT, 587)
+        self.assertTrue(settings.EMAIL_USE_TLS)
 
 
 class PortfolioHomeTests(TestCase):

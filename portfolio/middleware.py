@@ -32,6 +32,10 @@ ADMIN_LOGIN_LIMIT = 5
 ADMIN_LOGIN_WINDOW = 3600  # secondes
 ADMIN_LOGIN_PATH = "/admin/login/"
 
+ADMIN_RESET_LIMIT = 5
+ADMIN_RESET_WINDOW = 3600  # secondes
+ADMIN_RESET_PATH = "/admin/password_reset/"
+
 
 def _client_ip(request):
     forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
@@ -89,5 +93,35 @@ class AdminLoginRateLimitMiddleware:
         if is_login_post and 300 <= response.status_code < 400:
             # Succès : on repart de zéro pour l'utilisateur légitime.
             cache.delete(key)
+
+        return response
+
+
+class PasswordResetRateLimitMiddleware:
+    """Limite les demandes de réinitialisation de mot de passe par IP (5 par heure)."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        is_reset_post = request.method == "POST" and request.path == ADMIN_RESET_PATH
+        key = f"admin-reset:{_client_ip(request)}" if is_reset_post else None
+
+        if is_reset_post and cache.get(key, 0) >= ADMIN_RESET_LIMIT:
+            response = HttpResponse(
+                "Trop de demandes de réinitialisation. Réessayez plus tard.",
+                status=429,
+            )
+            response["Retry-After"] = str(ADMIN_RESET_WINDOW)
+            return response
+
+        response = self.get_response(request)
+
+        if is_reset_post and 300 <= response.status_code < 400:
+            # Demande acceptée (l'email partira si le compte existe).
+            try:
+                cache.incr(key)
+            except ValueError:
+                cache.set(key, 1, ADMIN_RESET_WINDOW)
 
         return response

@@ -2,6 +2,7 @@ import re
 
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.auth import views as auth_views
 from django.urls import include, path, re_path
 from django.views.static import serve as static_serve
 from django_otp.admin import OTPAdminSite
@@ -27,6 +28,35 @@ def app_icon(name):
 
 
 urlpatterns = [
+    # Récupération de compte par email. Depuis Django 6, l'admin n'expose plus
+    # ces vues : on les branche nous-mêmes, avant l'include de l'admin.
+    # (Deux noms pour la même page : `password_reset` est utilisé par le mail
+    # et les vues, `admin_password_reset` par le lien du formulaire de connexion.)
+    path(
+        "admin/password_reset/",
+        auth_views.PasswordResetView.as_view(),
+        name="password_reset",
+    ),
+    path(
+        "admin/password_reset/",
+        auth_views.PasswordResetView.as_view(),
+        name="admin_password_reset",
+    ),
+    path(
+        "admin/password_reset/done/",
+        auth_views.PasswordResetDoneView.as_view(),
+        name="password_reset_done",
+    ),
+    path(
+        "admin/reset/<uidb64>/<token>/",
+        auth_views.PasswordResetConfirmView.as_view(),
+        name="password_reset_confirm",
+    ),
+    path(
+        "admin/reset/done/",
+        auth_views.PasswordResetCompleteView.as_view(),
+        name="password_reset_complete",
+    ),
     path("admin/", admin.site.urls),
     path("", include("portfolio.urls")),
 ]
