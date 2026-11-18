@@ -2,10 +2,16 @@
 
 - SecurityHeadersMiddleware : ajoute CSP et Permissions-Policy sur chaque réponse.
 - AdminLoginRateLimitMiddleware : bloque les tentatives de connexion à l'admin
-  après plusieurs échecs consécutifs depuis la même IP (anti brute-force),
-  selon le même principe que la limitation de l'API contact.
+  après plusieurs échecs de mot de passe depuis la même IP (anti brute-force).
+
+Seuls les vrais échecs d'authentification sont comptés, via le signal
+`user_login_failed` : l'étape « mot de passe correct, code attendu » du flux 2FA
+n'épuise pas la limite. Les codes erronés restent freinés par le throttling
+interne des appareils django-otp (délai exponentiel par appareil).
 """
+from django.contrib.auth import user_login_failed
 from django.core.cache import cache
+from django.dispatch import receiver
 from django.http import HttpResponse
 
 CONTENT_SECURITY_POLICY = (
@@ -32,6 +38,22 @@ def _client_ip(request):
     if forwarded_for:
         return forwarded_for.split(",")[0].strip()
     return request.META.get("REMOTE_ADDR", "")
+
+
+def _register_failed_attempt(request):
+    key = f"admin-login:{_client_ip(request)}"
+    try:
+        cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, ADMIN_LOGIN_WINDOW)
+
+
+@receiver(user_login_failed)
+def _count_failed_admin_login(sender, credentials=None, request=None, **kwargs):
+    """Un vrai échec de mot de passe sur la page de connexion de l'admin."""
+    if request is None or request.path != ADMIN_LOGIN_PATH:
+        return
+    _register_failed_attempt(request)
 
 
 class SecurityHeadersMiddleware:
@@ -64,15 +86,8 @@ class AdminLoginRateLimitMiddleware:
 
         response = self.get_response(request)
 
-        if is_login_post:
-            if response.status_code == 200:
-                # Échec : la page de connexion est réaffichée.
-                try:
-                    cache.incr(key)
-                except ValueError:
-                    cache.set(key, 1, ADMIN_LOGIN_WINDOW)
-            elif 300 <= response.status_code < 400:
-                # Succès : on repart de zéro pour l'utilisateur légitime.
-                cache.delete(key)
+        if is_login_post and 300 <= response.status_code < 400:
+            # Succès : on repart de zéro pour l'utilisateur légitime.
+            cache.delete(key)
 
         return response

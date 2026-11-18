@@ -274,6 +274,26 @@ class AdminLoginRateLimitTests(TestCase):
 
         self.assertEqual(response.status_code, 429)
 
+    def test_password_prompt_step_does_not_consume_the_budget(self):
+        """La page « entrez votre code » (mot de passe correct) n'épuise pas la limite."""
+        cache.clear()
+        get_user_model().objects.create_superuser(
+            "Silue916", "admin@example.com", "MotDePasse!42"
+        )
+
+        # Mot de passe correct sans code : la page demande simplement le code.
+        prompt = self.client.post(
+            "/admin/login/", {"username": "Silue916", "password": "MotDePasse!42"}
+        )
+        self.assertEqual(prompt.status_code, 200)
+
+        # Cinq vrais échecs de mot de passe restent possibles.
+        for _ in range(5):
+            self.assertEqual(self._post_login().status_code, 200)
+
+        # Le sixième vrai échec est bloqué.
+        self.assertEqual(self._post_login().status_code, 429)
+
     def test_successful_login_resets_the_counter(self):
         from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
 
@@ -285,27 +305,27 @@ class AdminLoginRateLimitTests(TestCase):
         device = StaticDevice.objects.create(user=user, name="Secours", confirmed=True)
         StaticToken.objects.create(device=device, token="SECOURS1234567")
 
-        def _post_with_token(token):
-            return self.client.post(
-                "/admin/login/",
-                {
-                    "username": "Silue916",
-                    "password": "MotDePasse!42",
-                    "otp_device": device.persistent_id,
-                    "otp_token": token,
-                },
-            )
-
+        # Quatre vrais échecs de mot de passe.
         for _ in range(4):
-            self.assertEqual(_post_with_token("MAUVAISTOKEN").status_code, 200)
+            self.assertEqual(self._post_login().status_code, 200)
 
-        # On neutralise le throttling interne de l'appareil (autre protection,
-        # testée séparément) pour ne vérifier ici que le compteur par IP.
-        device.refresh_from_db()
-        device.throttle_reset()
+        # Connexion complète réussie : le compteur repart de zéro.
+        response = self.client.post(
+            "/admin/login/",
+            {
+                "username": "Silue916",
+                "password": "MotDePasse!42",
+                "otp_device": device.persistent_id,
+                "otp_token": "SECOURS1234567",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
 
-        self.assertEqual(_post_with_token("SECOURS1234567").status_code, 302)
-        self.assertEqual(_post_with_token("MAUVAISTOKEN").status_code, 200)
+        # Les cinq échecs suivants sont de nouveaux possibles.
+        for _ in range(5):
+            self.assertEqual(self._post_login().status_code, 200)
+
+        self.assertEqual(self._post_login().status_code, 429)
 
 
 class ApiContactOriginTests(TestCase):
