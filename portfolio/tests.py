@@ -550,6 +550,44 @@ class DirectPasswordResetTests(TestCase):
         self.assertIn("Adresse email administrateur invalide", logs.output[0])
 
 
+class DirectPasswordResetRateLimitTests(TestCase):
+    """Les clics sur le lien direct comptent dans la limite anti-spam."""
+
+    def setUp(self):
+        cache.clear()
+        get_user_model().objects.create_superuser(
+            "Silue916", "admin@example.com", "MotDePasse!42"
+        )
+
+    def test_sixth_direct_click_is_rate_limited(self):
+        for _ in range(5):
+            self.assertEqual(
+                self.client.get("/admin/password_reset/direct/").status_code, 302
+            )
+
+        self.assertEqual(
+            self.client.get("/admin/password_reset/direct/").status_code, 429
+        )
+        self.assertEqual(len(mail.outbox), 5)
+
+    def test_direct_and_form_share_the_limit(self):
+        for _ in range(5):
+            self.client.get("/admin/password_reset/direct/")
+
+        response = self.client.post(
+            "/admin/password_reset/", {"email": "admin@example.com"}
+        )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(len(mail.outbox), 5)
+
+    def test_form_page_still_available_after_direct_limit(self):
+        for _ in range(5):
+            self.client.get("/admin/password_reset/direct/")
+
+        self.assertEqual(self.client.get("/admin/password_reset/").status_code, 200)
+
+
 class AccountRecoverySettingsTests(SimpleTestCase):
     def test_reset_link_expires_after_one_hour(self):
         from django.conf import settings

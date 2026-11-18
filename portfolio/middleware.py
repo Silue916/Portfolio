@@ -35,6 +35,7 @@ ADMIN_LOGIN_PATH = "/admin/login/"
 ADMIN_RESET_LIMIT = 5
 ADMIN_RESET_WINDOW = 3600  # secondes
 ADMIN_RESET_PATH = "/admin/password_reset/"
+ADMIN_RESET_DIRECT_PATH = "/admin/password_reset/direct/"
 
 
 def _client_ip(request):
@@ -104,10 +105,14 @@ class PasswordResetRateLimitMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        is_reset_post = request.method == "POST" and request.path == ADMIN_RESET_PATH
-        key = f"admin-reset:{_client_ip(request)}" if is_reset_post else None
+        is_reset_request = (
+            request.method == "POST" and request.path == ADMIN_RESET_PATH
+        ) or (
+            request.method == "GET" and request.path == ADMIN_RESET_DIRECT_PATH
+        )
+        key = f"admin-reset:{_client_ip(request)}" if is_reset_request else None
 
-        if is_reset_post and cache.get(key, 0) >= ADMIN_RESET_LIMIT:
+        if is_reset_request and cache.get(key, 0) >= ADMIN_RESET_LIMIT:
             response = HttpResponse(
                 "Trop de demandes de réinitialisation. Réessayez plus tard.",
                 status=429,
@@ -117,7 +122,7 @@ class PasswordResetRateLimitMiddleware:
 
         response = self.get_response(request)
 
-        if is_reset_post:
+        if is_reset_request:
             # Toute demande compte, quel que soit le statut (anti-spam/anti-DoS).
             try:
                 cache.incr(key)
