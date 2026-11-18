@@ -6,3 +6,4 @@ python-dotenv>=1.0
 django-cors-headers>=4.4
 gunicorn>=23.0
 whitenoise>=6.12
+django-otp>=1.5,<2.0

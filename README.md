@@ -58,6 +58,7 @@ Pour un autre hébergeur, définissez `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJ
 - **En-têtes de sécurité** : Content-Security-Policy stricte et Permissions-Policy sur toutes les pages (voir `portfolio/middleware.py`), HSTS d'un an, cookies sécurisés, clic interdit (`X-Frame-Options: DENY`) — voir `config/settings.py`.
 - **`/api/contact/`** : 5 messages par heure et par IP, piège à robots, et refus des requêtes cross-origin venant d'un navigateur (en-tête `Origin` externe). Les clients scripts (curl, intégrations) sans `Origin` restent acceptés.
 - **`/admin/login/`** : après 5 tentatives échouées depuis la même IP en une heure, les nouvelles tentatives reçoivent une erreur 429 ; une connexion réussie remet le compteur à zéro.
+- **Double authentification (2FA)** : l'administration exige un second facteur en plus du mot de passe — jeton TOTP (Google Authenticator, Authy…) ou jeton statique de secours (générés dans l'admin, section « Static Tokens »). Sans second facteur, aucune page d'administration n'est accessible.
 
 
 ## Vérifications

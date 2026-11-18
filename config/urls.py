@@ -4,6 +4,10 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path, re_path
 from django.views.static import serve as static_serve
+from django_otp.admin import OTPAdminSite
+
+# L'admin exige un second facteur (2FA) en plus du mot de passe.
+admin.site.__class__ = OTPAdminSite
 
 
 def media(request, path):

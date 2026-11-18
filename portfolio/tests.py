@@ -275,15 +275,37 @@ class AdminLoginRateLimitTests(TestCase):
         self.assertEqual(response.status_code, 429)
 
     def test_successful_login_resets_the_counter(self):
+        from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+
         cache.clear()
         get_user_model().objects.create_superuser(
             "Silue916", "admin@example.com", "MotDePasse!42"
         )
-        for _ in range(4):
-            self._post_login()
+        user = get_user_model().objects.get(username="Silue916")
+        device = StaticDevice.objects.create(user=user, name="Secours", confirmed=True)
+        StaticToken.objects.create(device=device, token="SECOURS1234567")
 
-        self.assertEqual(self._post_login("MotDePasse!42").status_code, 302)
-        self.assertEqual(self._post_login().status_code, 200)
+        def _post_with_token(token):
+            return self.client.post(
+                "/admin/login/",
+                {
+                    "username": "Silue916",
+                    "password": "MotDePasse!42",
+                    "otp_device": device.persistent_id,
+                    "otp_token": token,
+                },
+            )
+
+        for _ in range(4):
+            self.assertEqual(_post_with_token("MAUVAISTOKEN").status_code, 200)
+
+        # On neutralise le throttling interne de l'appareil (autre protection,
+        # testée séparément) pour ne vérifier ici que le compteur par IP.
+        device.refresh_from_db()
+        device.throttle_reset()
+
+        self.assertEqual(_post_with_token("SECOURS1234567").status_code, 302)
+        self.assertEqual(_post_with_token("MAUVAISTOKEN").status_code, 200)
 
 
 class ApiContactOriginTests(TestCase):
@@ -319,6 +341,76 @@ class ApiContactOriginTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(ContactMessage.objects.count(), 1)
+
+
+class AdminTwoFactorTests(TestCase):
+    """L'admin n'est accessible qu'après un second facteur (django-otp)."""
+
+    def setUp(self):
+        cache.clear()
+        get_user_model().objects.create_superuser(
+            "Silue916", "admin@example.com", "MotDePasse!42"
+        )
+
+    def _login_password_only(self):
+        return self.client.post(
+            "/admin/login/", {"username": "Silue916", "password": "MotDePasse!42"}
+        )
+
+    def test_password_alone_does_not_grant_admin_access(self):
+        self._login_password_only()
+
+        response = self.client.get("/admin/", follow=True)
+
+        self.assertContains(response, "Connexion | Site d’administration de Django")
+
+    def test_password_alone_prompts_for_a_token(self):
+        response = self._login_password_only()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="otp_token"')
+
+    def test_full_login_with_static_token_grants_admin_access(self):
+        from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+
+        user = get_user_model().objects.get(username="Silue916")
+        device = StaticDevice.objects.create(user=user, name="Secours", confirmed=True)
+        StaticToken.objects.create(device=device, token="SECOURS1234567")
+
+        response = self.client.post(
+            "/admin/login/",
+            {
+                "username": "Silue916",
+                "password": "MotDePasse!42",
+                "otp_device": device.persistent_id,
+                "otp_token": "SECOURS1234567",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+
+    def test_totp_device_is_accepted(self):
+        from django_otp.oath import totp
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+
+        user = get_user_model().objects.get(username="Silue916")
+        TOTPDevice.objects.create(user=user, name="Téléphone", confirmed=True)
+        device = user.totpdevice_set.get()
+        token = totp(device.bin_key)
+
+        response = self.client.post(
+            "/admin/login/",
+            {
+                "username": "Silue916",
+                "password": "MotDePasse!42",
+                "otp_device": device.persistent_id,
+                "otp_token": str(token),
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
 
 
 class PortfolioHomeTests(TestCase):
