@@ -483,6 +483,14 @@ class AdminPasswordResetRateLimitTests(TestCase):
 
         self.assertEqual(self.client.get("/admin/password_reset/").status_code, 200)
 
+    def test_invalid_email_requests_also_count(self):
+        """Toute demande compte, même rejetée par le formulaire (anti-spam)."""
+        cache.clear()
+        for _ in range(5):
+            self.assertEqual(self._post_reset("pas-un-email").status_code, 200)
+
+        self.assertEqual(self._post_reset("pas-un-email").status_code, 429)
+
     def test_reset_email_is_sent_to_the_admin_address(self):
         cache.clear()
         get_user_model().objects.create_superuser(

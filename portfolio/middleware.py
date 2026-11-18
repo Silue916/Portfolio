@@ -117,8 +117,8 @@ class PasswordResetRateLimitMiddleware:
 
         response = self.get_response(request)
 
-        if is_reset_post and 300 <= response.status_code < 400:
-            # Demande acceptée (l'email partira si le compte existe).
+        if is_reset_post:
+            # Toute demande compte, quel que soit le statut (anti-spam/anti-DoS).
             try:
                 cache.incr(key)
             except ValueError:
