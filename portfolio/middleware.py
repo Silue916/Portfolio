@@ -1,0 +1,78 @@
+"""Middlewares de sécurité du portfolio.
+
+- SecurityHeadersMiddleware : ajoute CSP et Permissions-Policy sur chaque réponse.
+- AdminLoginRateLimitMiddleware : bloque les tentatives de connexion à l'admin
+  après plusieurs échecs consécutifs depuis la même IP (anti brute-force),
+  selon le même principe que la limitation de l'API contact.
+"""
+from django.core.cache import cache
+from django.http import HttpResponse
+
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src https://fonts.gstatic.com; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=()"
+
+ADMIN_LOGIN_LIMIT = 5
+ADMIN_LOGIN_WINDOW = 3600  # secondes
+ADMIN_LOGIN_PATH = "/admin/login/"
+
+
+def _client_ip(request):
+    forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
+    if forwarded_for:
+        return forwarded_for.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR", "")
+
+
+class SecurityHeadersMiddleware:
+    """En-têtes de sécurité absents des réglages natifs de Django."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        response.headers.setdefault("Permissions-Policy", PERMISSIONS_POLICY)
+        return response
+
+
+class AdminLoginRateLimitMiddleware:
+    """Limite les échecs de connexion à l'admin par IP (5 par heure)."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        is_login_post = request.method == "POST" and request.path == ADMIN_LOGIN_PATH
+        key = f"admin-login:{_client_ip(request)}" if is_login_post else None
+
+        if is_login_post and cache.get(key, 0) >= ADMIN_LOGIN_LIMIT:
+            response = HttpResponse("Trop de tentatives de connexion. Réessayez plus tard.", status=429)
+            response["Retry-After"] = str(ADMIN_LOGIN_WINDOW)
+            return response
+
+        response = self.get_response(request)
+
+        if is_login_post:
+            if response.status_code == 200:
+                # Échec : la page de connexion est réaffichée.
+                try:
+                    cache.incr(key)
+                except ValueError:
+                    cache.set(key, 1, ADMIN_LOGIN_WINDOW)
+            elif 300 <= response.status_code < 400:
+                # Succès : on repart de zéro pour l'utilisateur légitime.
+                cache.delete(key)
+
+        return response

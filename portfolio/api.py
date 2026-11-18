@@ -12,6 +12,12 @@ CONTACT_RATE_LIMIT = 5
 CONTACT_RATE_WINDOW = 3600  # secondes
 
 
+def _same_origin(request, origin):
+    """Accepte l'origine du site (http/https) ou l'absence d'origine (curl, scripts)."""
+    host = request.get_host()
+    return origin in (f"https://{host}", f"http://{host}")
+
+
 def _client_ip(request):
     forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
     if forwarded_for:
@@ -95,6 +101,11 @@ def contact(request):
     # Robots : réponse identique à un succès, sans enregistrement ni comptage.
     if str(payload.pop("website", "") or "").strip():
         return JsonResponse({"ok": True}, status=201)
+
+    # Navigateurs uniquement : refuse les requêtes cross-site (anti-spam CSRF).
+    origin = request.headers.get("Origin", "")
+    if origin and not _same_origin(request, origin):
+        return JsonResponse({"detail": "Origine non autorisée."}, status=403)
 
     if _count_and_check_rate_limit(request):
         return JsonResponse(

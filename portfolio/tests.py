@@ -3,6 +3,7 @@ import json
 import tempfile
 from pathlib import Path
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -228,6 +229,96 @@ class FaviconTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'rel="icon"')
         self.assertContains(response, 'rel="apple-touch-icon"')
+
+
+class SecurityHeadersTests(TestCase):
+    def test_homepage_sets_content_security_policy(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertIn("Content-Security-Policy", response.headers)
+        policy = response.headers["Content-Security-Policy"]
+        self.assertIn("default-src 'self'", policy)
+        self.assertIn("frame-ancestors 'none'", policy)
+
+    def test_homepage_sets_permissions_policy(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertIn("Permissions-Policy", response.headers)
+        policy = response.headers["Permissions-Policy"]
+        self.assertIn("camera=()", policy)
+        self.assertIn("microphone=()", policy)
+
+    def test_pages_cannot_be_embedded_in_frames_anywhere(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+
+    def test_responses_set_nosniff(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+
+
+class AdminLoginRateLimitTests(TestCase):
+    def _post_login(self, password="mot-de-passe-faux"):
+        return self.client.post(
+            "/admin/login/", {"username": "Silue916", "password": password}
+        )
+
+    def test_sixth_failed_attempt_is_rate_limited(self):
+        cache.clear()
+        for _ in range(5):
+            self.assertEqual(self._post_login().status_code, 200)
+
+        response = self._post_login()
+
+        self.assertEqual(response.status_code, 429)
+
+    def test_successful_login_resets_the_counter(self):
+        cache.clear()
+        get_user_model().objects.create_superuser(
+            "Silue916", "admin@example.com", "MotDePasse!42"
+        )
+        for _ in range(4):
+            self._post_login()
+
+        self.assertEqual(self._post_login("MotDePasse!42").status_code, 302)
+        self.assertEqual(self._post_login().status_code, 200)
+
+
+class ApiContactOriginTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def _post(self, **extra):
+        payload = {
+            "name": "Camille",
+            "email": "camille@example.com",
+            "subject": "Collaboration",
+            "message": "Bonjour !",
+        }
+        return self.client.post(
+            "/api/contact/", data=json.dumps(payload), content_type="application/json", **extra
+        )
+
+    def test_cross_site_origin_is_rejected(self):
+        response = self._post(HTTP_ORIGIN="https://site-malveillant.example")
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(ContactMessage.objects.count(), 0)
+
+    def test_same_origin_is_accepted(self):
+        response = self._post(HTTP_ORIGIN="http://testserver")
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(ContactMessage.objects.count(), 1)
+
+    def test_request_without_origin_header_is_accepted(self):
+        # Clients non navigateurs (curl, scripts) : pas d'en-tête Origin.
+        response = self._post()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(ContactMessage.objects.count(), 1)
 
 
 class PortfolioHomeTests(TestCase):
