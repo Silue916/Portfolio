@@ -7,6 +7,8 @@ from django.urls import include, path, re_path
 from django.views.static import serve as static_serve
 from django_otp.admin import OTPAdminSite
 
+from portfolio import views as portfolio_views
+
 # L'admin exige un second facteur (2FA) en plus du mot de passe.
 admin.site.__class__ = OTPAdminSite
 
@@ -30,17 +32,17 @@ def app_icon(name):
 urlpatterns = [
     # Récupération de compte par email. Depuis Django 6, l'admin n'expose plus
     # ces vues : on les branche nous-mêmes, avant l'include de l'admin.
-    # (Deux noms pour la même page : `password_reset` est utilisé par le mail
-    # et les vues, `admin_password_reset` par le lien du formulaire de connexion.)
+    # Le lien du formulaire de connexion envoie l'email sans passer par le
+    # formulaire ; ce dernier reste accessible en secours sous `password_reset`.
     path(
-        "admin/password_reset/",
-        auth_views.PasswordResetView.as_view(),
-        name="password_reset",
+        "admin/password_reset/direct/",
+        portfolio_views.direct_password_reset,
+        name="admin_password_reset",
     ),
     path(
         "admin/password_reset/",
         auth_views.PasswordResetView.as_view(),
-        name="admin_password_reset",
+        name="password_reset",
     ),
     path(
         "admin/password_reset/done/",

@@ -4,8 +4,8 @@ import tempfile
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.cache import cache
-
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
@@ -504,6 +504,50 @@ class AdminPasswordResetRateLimitTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["foungnigueyayasilue916@gmail.com"])
+
+
+class DirectPasswordResetTests(TestCase):
+    """Le lien de connexion envoie l'email sans demander d'adresse."""
+
+    def setUp(self):
+        cache.clear()
+        self.admin = get_user_model().objects.create_superuser(
+            "Silue916", "admin@example.com", "MotDePasse!42"
+        )
+
+    def test_direct_link_sends_email_without_asking_for_address(self):
+        response = self.client.get("/admin/password_reset/direct/")
+
+        self.assertRedirects(response, "/admin/password_reset/done/")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["admin@example.com"])
+
+    def test_login_page_links_to_the_direct_url(self):
+        response = self.client.get("/admin/login/")
+
+        self.assertContains(response, 'href="/admin/password_reset/direct/"')
+
+    def test_without_admin_email_nothing_is_sent(self):
+        self.admin.email = ""
+        self.admin.save()
+
+        with self.assertLogs("portfolio.views", level="WARNING") as logs:
+            response = self.client.get("/admin/password_reset/direct/")
+
+        self.assertRedirects(response, "/admin/password_reset/done/")
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertIn("Aucun superutilisateur", logs.output[0])
+
+    def test_invalid_admin_email_sends_nothing(self):
+        self.admin.email = "pas-un-email"
+        self.admin.save()
+
+        with self.assertLogs("portfolio.views", level="WARNING") as logs:
+            response = self.client.get("/admin/password_reset/direct/")
+
+        self.assertRedirects(response, "/admin/password_reset/done/")
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertIn("Adresse email administrateur invalide", logs.output[0])
 
 
 class AccountRecoverySettingsTests(SimpleTestCase):
