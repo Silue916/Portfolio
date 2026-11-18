@@ -587,6 +587,46 @@ class DirectPasswordResetRateLimitTests(TestCase):
 
         self.assertEqual(self.client.get("/admin/password_reset/").status_code, 200)
 
+    def test_spoofed_forwarded_for_does_not_bypass_limit(self):
+        """L'IP Cloudflare (non falsifiable) prime sur le X-Forwarded-For client."""
+        for i in range(5):
+            self.assertEqual(
+                self.client.get(
+                    "/admin/password_reset/direct/",
+                    HTTP_X_FORWARDED_FOR=f"10.0.0.{i}",
+                    HTTP_CF_CONNECTING_IP="203.0.113.7",
+                ).status_code,
+                302,
+            )
+
+        response = self.client.get(
+            "/admin/password_reset/direct/",
+            HTTP_X_FORWARDED_FOR="10.0.0.99",
+            HTTP_CF_CONNECTING_IP="203.0.113.7",
+        )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(len(mail.outbox), 5)
+
+    def test_forwarded_for_prefix_does_not_bypass_limit(self):
+        """Sans en-tête Cloudflare, seule la valeur ajoutée par le proxy compte."""
+        for i in range(5):
+            self.assertEqual(
+                self.client.get(
+                    "/admin/password_reset/direct/",
+                    HTTP_X_FORWARDED_FOR=f"10.0.0.{i}, 203.0.113.8",
+                ).status_code,
+                302,
+            )
+
+        response = self.client.get(
+            "/admin/password_reset/direct/",
+            HTTP_X_FORWARDED_FOR="10.0.0.99, 203.0.113.8",
+        )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(len(mail.outbox), 5)
+
 
 class AccountRecoverySettingsTests(SimpleTestCase):
     def test_reset_link_expires_after_one_hour(self):

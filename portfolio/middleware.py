@@ -39,9 +39,17 @@ ADMIN_RESET_DIRECT_PATH = "/admin/password_reset/direct/"
 
 
 def _client_ip(request):
+    # Cloudflare (devant Render) fournit l'IP réelle dans ces en-têtes ; le
+    # client ne peut pas les falsifier. À défaut, la dernière valeur de
+    # X-Forwarded-For est celle ajoutée par le proxy de confiance : les
+    # valeurs précédentes peuvent venir du client.
+    for header in ("HTTP_CF_CONNECTING_IP", "HTTP_TRUE_CLIENT_IP"):
+        value = request.META.get(header)
+        if value:
+            return value.strip()
     forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
     if forwarded_for:
-        return forwarded_for.split(",")[0].strip()
+        return forwarded_for.split(",")[-1].strip()
     return request.META.get("REMOTE_ADDR", "")
 
 
