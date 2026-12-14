@@ -1,13 +1,12 @@
 # Portfolio Django personnalisable
 
 Un portfolio responsive en français, administrable avec Django. Le profil, les projets, les compétences et les messages reçus sont gérés depuis `/admin/`.
-Le projet s’appuie sur la documentation Django fournie à la racine.
 
 ## Installation
 
 Créez une base PostgreSQL nommée `portfolio` (ou choisissez-en une autre avec `POSTGRES_DB`) et configurez les variables `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST` et `POSTGRES_PORT` si les valeurs locales par défaut ne conviennent pas.
 
-Exemple pour PostgreSQL local :
+Pour un essai rapide sans PostgreSQL, SQLite suffit : définissez `DATABASE_URL=sqlite:///db.sqlite3` dans l'environnement (c'est ce qu'utilise la CI). Exemple pour PostgreSQL local :
 
 ```bash
 createdb -h 127.0.0.1 -U postgres portfolio
@@ -32,7 +31,7 @@ python manage.py runserver
 
 Ouvrez `http://127.0.0.1:8000/` pour le portfolio et `http://127.0.0.1:8000/admin/` pour le personnaliser. Dans l’administration, créez un profil (une seule fiche), téléversez votre photo, décrivez votre personnalité, personnalisez l’introduction des compétences, ajoutez vos projets et compétences, puis consultez les messages reçus.
 
-Le formulaire de contact enregistre les messages dans la base de données ; il ne transmet pas de courriel. Le thème (océan, violet ou coucher de soleil), la photo, les liens, le texte du profil et l’ordre des contenus sont modifiables depuis l’administration. En production, configurez l’hébergement et la sauvegarde des fichiers téléversés du dossier `media/`.
+Le formulaire de contact enregistre les messages dans la base de données. Si la variable `CONTACT_NOTIFICATION_EMAIL` est définie, chaque message (formulaire de la page d'accueil comme `/api/contact/`) déclenche en plus une notification e-mail vers cette adresse, avec l'adresse du visiteur en `Reply-To` ; sans cette variable, aucune notification n'est envoyée et les messages se consultent dans `/admin/`. Un échec d'envoi ne fait jamais perdre le message enregistré. Le thème (océan, violet ou coucher de soleil), la photo, les liens, le texte du profil et l’ordre des contenus sont modifiables depuis l’administration. En production, configurez l’hébergement et la sauvegarde des fichiers téléversés du dossier `media/`.
 
 ## Configuration de déploiement
 
@@ -45,10 +44,13 @@ Le service Web et sa base PostgreSQL doivent utiliser la même région. Dans les
 - **`DATABASE_URL`** : l’URL interne de la base PostgreSQL Render, disponible dans le menu **Connect** de la base.
 - **`DJANGO_SECRET_KEY`** : une valeur générée dans Render, jamais une clé enregistrée dans le dépôt.
 - **`DJANGO_DEBUG`** : `0`
+- **`RESEND_API_KEY`** et **`DEFAULT_FROM_EMAIL`** : envoi des e-mails (récupération de compte, notification de contact).
+- **`CONTACT_NOTIFICATION_EMAIL`** (optionnel) : adresse qui reçoit une notification à chaque message de contact.
+- **`DJANGO_SUPERUSER_USERNAME`**, **`DJANGO_SUPERUSER_EMAIL`**, **`DJANGO_SUPERUSER_PASSWORD`** (optionnels) : si les trois sont définies, `build.sh` crée ce superutilisateur au déploiement ; sinon l'étape est sautée.
 
-Le script `build.sh` installe les dépendances, collecte les fichiers statiques et applique les migrations. Render fournit automatiquement le nom d’hôte du service ; le projet l’ajoute aux hôtes et origines CSRF autorisés.
+Le script `build.sh` installe les dépendances épinglées dans `requirements.txt`, collecte les fichiers statiques, applique les migrations et crée le superutilisateur si ses variables sont définies. Render fournit automatiquement le nom d’hôte du service ; le projet l’ajoute aux hôtes et origines CSRF autorisés.
 
-Les fichiers téléversés dans `media/` restent exclus de Git. Il faut les téléverser à nouveau dans l’administration Render ou configurer un stockage persistant pour conserver la photo de profil entre les déploiements.
+Les fichiers téléversés dans `media/` restent exclus de Git et le disque de Render est éphémère : sans stockage persistant, la photo de profil disparaît à chaque déploiement et doit être téléversée à nouveau dans l'administration. Deux options pour la conserver : un **disque persistant Render** monté sur le dossier `media/` (simple, mais payant et limité à une seule instance), ou un **stockage objet compatible S3** (par exemple Cloudinary ou Supabase Storage) via `django-storages`, ce qui demande un compte externe et un petit changement de configuration. En attendant ce choix, re-téléversez la photo après chaque déploiement.
 
 Pour un autre hébergeur, définissez `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS` et `DATABASE_URL` dans sa configuration d’environnement. Configurez aussi HTTPS et, si nécessaire, `DJANGO_CSRF_TRUSTED_ORIGINS`.
 
@@ -68,4 +70,3 @@ Pour un autre hébergeur, définissez `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJ
 python manage.py check
 python manage.py test
 ```
-# Portfolio
