@@ -46,11 +46,19 @@ Le service Web et sa base PostgreSQL doivent utiliser la même région. Dans les
 - **`DJANGO_DEBUG`** : `0`
 - **`RESEND_API_KEY`** et **`DEFAULT_FROM_EMAIL`** : envoi des e-mails (récupération de compte, notification de contact).
 - **`CONTACT_NOTIFICATION_EMAIL`** (optionnel) : adresse qui reçoit une notification à chaque message de contact.
+- **`CLOUDINARY_URL`** (recommandé) : stockage persistant des fichiers téléversés (photo de profil), voir ci-dessous.
 - **`DJANGO_SUPERUSER_USERNAME`**, **`DJANGO_SUPERUSER_EMAIL`**, **`DJANGO_SUPERUSER_PASSWORD`** (optionnels) : si les trois sont définies, `build.sh` crée ce superutilisateur au déploiement ; sinon l'étape est sautée.
 
 Le script `build.sh` installe les dépendances épinglées dans `requirements.txt`, collecte les fichiers statiques, applique les migrations et crée le superutilisateur si ses variables sont définies. Render fournit automatiquement le nom d’hôte du service ; le projet l’ajoute aux hôtes et origines CSRF autorisés.
 
-Les fichiers téléversés dans `media/` restent exclus de Git et le disque de Render est éphémère : sans stockage persistant, la photo de profil disparaît à chaque déploiement et doit être téléversée à nouveau dans l'administration. Deux options pour la conserver : un **disque persistant Render** monté sur le dossier `media/` (simple, mais payant et limité à une seule instance), ou un **stockage objet compatible S3** (par exemple Cloudinary ou Supabase Storage) via `django-storages`, ce qui demande un compte externe et un petit changement de configuration. En attendant ce choix, re-téléversez la photo après chaque déploiement.
+Les fichiers téléversés restent exclus de Git et le disque de Render est éphémère : sans stockage persistant, la photo de profil disparaît à chaque déploiement. La solution retenue est **Cloudinary** (plan gratuit largement suffisant pour un portfolio) :
+
+1. Créez un compte gratuit sur [cloudinary.com](https://cloudinary.com).
+2. Dans le tableau de bord Cloudinary, copiez la variable d'environnement API (`CLOUDINARY_URL`, rubrique API Keys).
+3. Sur Render, ajoutez-la aux variables d'environnement du service Web sous le nom `CLOUDINARY_URL` — jamais dans le dépôt ni dans le code.
+4. Redéployez, puis re-téléversez la photo une dernière fois dans l'administration : elle sera stockée sur Cloudinary et persistera aux déploiements suivants.
+
+Sans `CLOUDINARY_URL`, le projet utilise le disque local (`media/`) comme avant : c'est le comportement en développement et dans les tests. Les fichiers statiques restent servis par WhiteNoise dans les deux cas, Cloudinary ne concerne que les médias téléversés.
 
 Pour un autre hébergeur, définissez `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS` et `DATABASE_URL` dans sa configuration d’environnement. Configurez aussi HTTPS et, si nécessaire, `DJANGO_CSRF_TRUSTED_ORIGINS`.
 
