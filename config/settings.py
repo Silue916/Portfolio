@@ -152,6 +152,9 @@ SERVER_EMAIL = DEFAULT_FROM_EMAIL
 EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
 # Le lien de réinitialisation expire au bout d'une heure.
 PASSWORD_RESET_TIMEOUT = 3600
+# Notification e-mail des messages de contact : désactivée si la variable
+# n'est pas définie (les messages restent consultables dans l'admin).
+CONTACT_NOTIFICATION_EMAIL = os.environ.get("CONTACT_NOTIFICATION_EMAIL", "")
 
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
@@ -174,7 +177,13 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 if IS_RENDER:
+    # Render termine le TLS devant l'application : on fait confiance à
+    # l'en-tête qu'il ajoute. À ne pas activer derrière un proxy non fiable.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+if not DEBUG:
+    # Durcissement de production, quel que soit l'hébergeur (pas seulement
+    # Render) : HTTPS obligatoire, cookies sécurisés, HSTS d'un an.
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
