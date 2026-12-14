@@ -117,6 +117,7 @@ h2 { margin-bottom: 0; font-size: clamp(2.2rem, 4vw, 3.55rem); letter-spacing: -
 .form-field input::placeholder, .form-field textarea::placeholder { color: #747d71; }
 .form-field ul, .form-errors { margin: 0; padding: 0; color: #ff9a91; font-size: .8rem; list-style: none; }
 .submit-button { justify-self: start; margin-top: 2px; }
+.notice-error { border-color: rgba(220, 60, 60, .5); background: rgba(220, 60, 60, .08); color: #c0392b; }
 .notice { margin-bottom: 18px; padding: 12px 15px; border: 1px solid rgba(var(--accent-rgb), .4); border-radius: 6px; background: rgba(var(--accent-rgb), .08); color: var(--accent); font-size: .9rem; }
 .site-footer { border-top: 1px solid var(--line); }
 .footer-inner { min-height: 84px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
