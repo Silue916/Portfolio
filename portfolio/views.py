@@ -4,13 +4,31 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import PasswordResetForm
+from django.core.cache import cache
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import redirect, render
 
 from .forms import ContactForm
+from .middleware import client_ip
 from .models import Profile, Project, Skill
+from .notifications import notify_contact_message
 
 logger = logging.getLogger(__name__)
+
+# Même limite que /api/contact/ (compteur partagé) : le formulaire de la
+# page d'accueil ne doit pas être un moyen de contourner l'anti-spam.
+CONTACT_RATE_LIMIT = 5
+CONTACT_RATE_WINDOW = 3600  # secondes
+
+
+def _contact_rate_limited(request):
+    key = f"api-contact:{client_ip(request)}"
+    try:
+        count = cache.incr(key)
+    except ValueError:
+        count = 1
+        cache.set(key, count, CONTACT_RATE_WINDOW)
+    return count > CONTACT_RATE_LIMIT
 
 
 def direct_password_reset(request):
@@ -48,9 +66,19 @@ def home(request):
     form = ContactForm()
 
     if request.method == "POST":
+        # Piège à robots : réponse identique à un succès, sans enregistrement.
+        if str(request.POST.get("website", "") or "").strip():
+            messages.success(request, "Merci pour votre message. Je vous répondrai bientôt.")
+            return redirect("home")
+        if _contact_rate_limited(request):
+            messages.error(
+                request, "Trop de messages envoyés. Réessayez plus tard."
+            )
+            return redirect("home")
         form = ContactForm(request.POST)
         if form.is_valid():
-            form.save()
+            contact_message = form.save()
+            notify_contact_message(contact_message)
             messages.success(request, "Merci pour votre message. Je vous répondrai bientôt.")
             return redirect("home")
 

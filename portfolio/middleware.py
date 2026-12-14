@@ -38,7 +38,7 @@ ADMIN_RESET_PATH = "/admin/password_reset/"
 ADMIN_RESET_DIRECT_PATH = "/admin/password_reset/direct/"
 
 
-def _client_ip(request):
+def client_ip(request):
     # Cloudflare (devant Render) fournit l'IP réelle dans ces en-têtes ; le
     # client ne peut pas les falsifier. À défaut, la dernière valeur de
     # X-Forwarded-For est celle ajoutée par le proxy de confiance : les
@@ -53,8 +53,11 @@ def _client_ip(request):
     return request.META.get("REMOTE_ADDR", "")
 
 
+_client_ip = client_ip
+
+
 def _register_failed_attempt(request):
-    key = f"admin-login:{_client_ip(request)}"
+    key = f"admin-login:{client_ip(request)}"
     try:
         cache.incr(key)
     except ValueError:
@@ -90,7 +93,7 @@ class AdminLoginRateLimitMiddleware:
 
     def __call__(self, request):
         is_login_post = request.method == "POST" and request.path == ADMIN_LOGIN_PATH
-        key = f"admin-login:{_client_ip(request)}" if is_login_post else None
+        key = f"admin-login:{client_ip(request)}" if is_login_post else None
 
         if is_login_post and cache.get(key, 0) >= ADMIN_LOGIN_LIMIT:
             response = HttpResponse("Trop de tentatives de connexion. Réessayez plus tard.", status=429)
@@ -118,7 +121,7 @@ class PasswordResetRateLimitMiddleware:
         ) or (
             request.method == "GET" and request.path == ADMIN_RESET_DIRECT_PATH
         )
-        key = f"admin-reset:{_client_ip(request)}" if is_reset_request else None
+        key = f"admin-reset:{client_ip(request)}" if is_reset_request else None
 
         if is_reset_request and cache.get(key, 0) >= ADMIN_RESET_LIMIT:
             response = HttpResponse(

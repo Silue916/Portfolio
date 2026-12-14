@@ -1,6 +1,7 @@
 import base64
 import json
 import tempfile
+from unittest.mock import patch
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
@@ -709,3 +710,124 @@ class PortfolioHomeTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(ContactMessage.objects.count(), 0)
         self.assertTrue(response.context["form"].errors)
+
+
+class ContactNotificationTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def _post_home(self):
+        return self.client.post(
+            reverse("home"),
+            {
+                "name": "Camille",
+                "email": "camille@example.com",
+                "subject": "Collaboration",
+                "message": "Bonjour, parlons de ce projet.",
+            },
+        )
+
+    @override_settings(CONTACT_NOTIFICATION_EMAIL="admin@example.com")
+    def test_home_contact_sends_notification_when_configured(self):
+        response = self._post_home()
+
+        self.assertRedirects(response, reverse("home"))
+        self.assertEqual(ContactMessage.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["admin@example.com"])
+        self.assertEqual(mail.outbox[0].reply_to, ["camille@example.com"])
+        self.assertIn("Collaboration", mail.outbox[0].subject)
+
+    @override_settings(CONTACT_NOTIFICATION_EMAIL="admin@example.com")
+    def test_api_contact_sends_notification_when_configured(self):
+        response = self.client.post(
+            "/api/contact/",
+            data=json.dumps({
+                "name": "Camille",
+                "email": "camille@example.com",
+                "subject": "Collaboration",
+                "message": "Bonjour !",
+            }),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(len(mail.outbox), 1)
+
+    @override_settings(CONTACT_NOTIFICATION_EMAIL="")
+    def test_no_notification_when_not_configured(self):
+        self._post_home()
+
+        self.assertEqual(ContactMessage.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(CONTACT_NOTIFICATION_EMAIL="admin@example.com")
+    def test_notification_failure_does_not_lose_the_message(self):
+        with patch(
+            "portfolio.notifications.EmailMessage.send",
+            side_effect=OSError("réseau indisponible"),
+        ):
+            response = self._post_home()
+
+        self.assertRedirects(response, reverse("home"))
+        self.assertEqual(ContactMessage.objects.count(), 1)
+
+
+class HomeContactAntiSpamTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_honeypot_is_silently_accepted_without_saving(self):
+        response = self.client.post(
+            reverse("home"),
+            {
+                "name": "Robot",
+                "email": "robot@example.com",
+                "subject": "Spam",
+                "message": "Achetez mes chaussures",
+                "website": "http://spam.example",
+            },
+        )
+
+        self.assertRedirects(response, reverse("home"))
+        self.assertEqual(ContactMessage.objects.count(), 0)
+
+    def test_home_form_rate_limits_after_five_messages_from_same_ip(self):
+        payload = {
+            "name": "Camille",
+            "email": "camille@example.com",
+            "subject": "Collaboration",
+            "message": "Bonjour !",
+        }
+        for _ in range(5):
+            self.client.post(reverse("home"), payload)
+
+        self.client.post(reverse("home"), payload)
+
+        self.assertEqual(ContactMessage.objects.count(), 5)
+
+    def test_api_contact_spoofed_forwarded_for_does_not_bypass_limit(self):
+        payload = {
+            "name": "Camille",
+            "email": "camille@example.com",
+            "subject": "Collaboration",
+            "message": "Bonjour !",
+        }
+        for i in range(5):
+            response = self.client.post(
+                "/api/contact/",
+                data=json.dumps(payload),
+                content_type="application/json",
+                HTTP_X_FORWARDED_FOR=f"10.0.0.{i}, 203.0.113.8",
+            )
+            self.assertEqual(response.status_code, 201)
+
+        response = self.client.post(
+            "/api/contact/",
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_FORWARDED_FOR="10.0.0.99, 203.0.113.8",
+        )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(ContactMessage.objects.count(), 5)

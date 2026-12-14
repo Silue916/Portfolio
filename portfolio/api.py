@@ -6,6 +6,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from .forms import ContactForm
+from .middleware import client_ip
+from .notifications import notify_contact_message
 from .models import Profile, Project, Skill
 
 CONTACT_RATE_LIMIT = 5
@@ -18,16 +20,9 @@ def _same_origin(request, origin):
     return origin in (f"https://{host}", f"http://{host}")
 
 
-def _client_ip(request):
-    forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if forwarded_for:
-        return forwarded_for.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "")
-
-
 def _count_and_check_rate_limit(request):
     """Incrémente le compteur par IP et dit si la limite est dépassée."""
-    key = f"api-contact:{_client_ip(request)}"
+    key = f"api-contact:{client_ip(request)}"
     try:
         count = cache.incr(key)
     except ValueError:
@@ -115,6 +110,7 @@ def contact(request):
 
     form = ContactForm(payload)
     if form.is_valid():
-        form.save()
+        contact_message = form.save()
+        notify_contact_message(contact_message)
         return JsonResponse({"ok": True}, status=201)
     return JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=400)
