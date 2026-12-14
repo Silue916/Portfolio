@@ -1,5 +1,8 @@
 import base64
 import json
+import os
+import subprocess
+import sys
 import tempfile
 from unittest.mock import patch
 from pathlib import Path
@@ -831,3 +834,81 @@ class HomeContactAntiSpamTests(TestCase):
 
         self.assertEqual(response.status_code, 429)
         self.assertEqual(ContactMessage.objects.count(), 5)
+
+
+class CloudinaryStorageSettingsTests(TestCase):
+    """Le stockage des médias bascule sur Cloudinary uniquement si
+    CLOUDINARY_URL est définie ; sinon, disque local inchangé.
+
+    Les settings sont relus dans un sous-processus pour tester les deux
+    configurations sans appel réseau (fausse URL Cloudinary).
+    """
+
+    def _load_settings(self, cloudinary_url=None):
+        env = dict(os.environ)
+        env.pop("CLOUDINARY_URL", None)
+        if cloudinary_url:
+            env["CLOUDINARY_URL"] = cloudinary_url
+        env["DATABASE_URL"] = "sqlite:///db.sqlite3"
+        env["DJANGO_DEBUG"] = "1"
+        env["DJANGO_SECRET_KEY"] = "test-only"
+        script = (
+            "import django, json;"
+            "django.setup();"
+            "from django.conf import settings;"
+            "from django.core.files.storage import storages;"
+            "print(json.dumps({"
+            "'default_backend': settings.STORAGES['default']['BACKEND'],"
+            "'staticfiles_backend': settings.STORAGES['staticfiles']['BACKEND'],"
+            "'cloudinary_app_installed': 'cloudinary_storage' in settings.INSTALLED_APPS,"
+            "'photo_url': storages['default'].url('profile/photo.jpg'),"
+            "}))"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=Path(__file__).resolve().parent.parent,
+            env={**env, "DJANGO_SETTINGS_MODULE": "config.settings"},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    def test_without_cloudinary_url_media_stays_on_local_disk(self):
+        config = self._load_settings()
+
+        self.assertEqual(
+            config["default_backend"],
+            "django.core.files.storage.FileSystemStorage",
+        )
+        self.assertFalse(config["cloudinary_app_installed"])
+        self.assertEqual(config["photo_url"], "/media/profile/photo.jpg")
+        self.assertIn("whitenoise", config["staticfiles_backend"])
+
+    def test_with_cloudinary_url_media_uses_cloudinary(self):
+        config = self._load_settings(
+            "cloudinary://123456789012345:fake-secret@demo-cloud"
+        )
+
+        self.assertEqual(
+            config["default_backend"],
+            "cloudinary_storage.storage.MediaCloudinaryStorage",
+        )
+        self.assertTrue(config["cloudinary_app_installed"])
+        self.assertTrue(
+            config["photo_url"].startswith(
+                "https://res.cloudinary.com/demo-cloud/image/upload/"
+            )
+        )
+        self.assertIn("profile/photo.jpg", config["photo_url"])
+        # Les statiques restent gérés par WhiteNoise, pas Cloudinary.
+        self.assertIn("whitenoise", config["staticfiles_backend"])
+
+    def test_csp_allows_cloudinary_images(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertIn(
+            "img-src 'self' data: https://res.cloudinary.com",
+            response.headers["Content-Security-Policy"],
+        )
