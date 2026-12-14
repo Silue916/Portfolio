@@ -58,6 +58,15 @@ INSTALLED_APPS = [
     "portfolio",
 ]
 
+# Stockage des fichiers téléversés (photo de profil) : sur Render, le disque
+# est éphémère et la photo disparaît à chaque déploiement. Si
+# CLOUDINARY_URL est définie (variable d'environnement Render, jamais dans
+# le dépôt), les médias partent sur Cloudinary et persistent ; sans elle,
+# comportement local inchangé (disque local, développement et tests).
+CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL", "")
+if CLOUDINARY_URL:
+    INSTALLED_APPS.append("cloudinary_storage")
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -163,7 +172,16 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # on retombe sur le stockage simple pour que la suite passe partout.
 TESTING = "test" in sys.argv
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # Médias téléversés : Cloudinary si CLOUDINARY_URL est définie, sinon
+    # disque local. Les fichiers statiques restent gérés par WhiteNoise
+    # dans les deux cas.
+    "default": {
+        "BACKEND": (
+            "cloudinary_storage.storage.MediaCloudinaryStorage"
+            if CLOUDINARY_URL
+            else "django.core.files.storage.FileSystemStorage"
+        ),
+    },
     "staticfiles": {
         "BACKEND": (
             "whitenoise.storage.CompressedManifestStaticFilesStorage"
