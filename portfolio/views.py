@@ -10,7 +10,7 @@ from django.shortcuts import redirect, render
 
 from .forms import ContactForm
 from .middleware import client_ip
-from .models import Profile, Project, Skill
+from .models import Certificate, Profile, Project, Skill
 from .notifications import notify_contact_message
 
 logger = logging.getLogger(__name__)
@@ -86,6 +86,7 @@ def home(request):
         "profile": profile,
         "projects": Project.objects.all(),
         "skills": Skill.objects.all(),
+        "certificates": Certificate.objects.all(),
         "form": form,
     }
     return render(request, "portfolio/home.html", context)

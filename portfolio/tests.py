@@ -14,7 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
-from .models import ContactMessage, Profile, Project, Skill
+from .models import Certificate, ContactMessage, Profile, Project, Skill
 
 TINY_PNG = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
@@ -713,6 +713,46 @@ class PortfolioHomeTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(ContactMessage.objects.count(), 0)
         self.assertTrue(response.context["form"].errors)
+
+
+class CertificateTests(TestCase):
+    def test_homepage_displays_certificates_with_category(self):
+        Certificate.objects.create(
+            title="Networking Basics", category="reseaux", order=1
+        )
+
+        response = self.client.get(reverse("home"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Certificats")
+        self.assertContains(response, "Networking Basics")
+        self.assertContains(response, "Réseaux &amp; IoT")
+
+    def test_seeded_content_has_fifteen_certificates(self):
+        self.assertEqual(Certificate.objects.count(), 15)
+        self.assertTrue(
+            Certificate.objects.filter(title="Networking Basics").exists()
+        )
+
+
+class CvDownloadTests(TestCase):
+    def test_cv_download_returns_pdf_with_profile(self):
+        Profile.objects.create(name="Camille Martin", role="Développeuse web")
+        Skill.objects.create(name="Django", proficiency=80)
+        Project.objects.create(title="Projet CV", summary="Résumé")
+        Certificate.objects.create(title="Networking Basics", category="reseaux")
+
+        response = self.client.get(reverse("download-cv"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn("attachment", response["Content-Disposition"])
+        self.assertTrue(response.content.startswith(b"%PDF"))
+
+    def test_homepage_shows_cv_download_button(self):
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "Télécharger mon CV")
+        self.assertContains(response, reverse("download-cv"))
 
 
 class ContactNotificationTests(TestCase):

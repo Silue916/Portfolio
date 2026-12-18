@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ContactMessage, Profile, Project, Skill
+from .models import Certificate, ContactMessage, Profile, Project, Skill
 
 
 @admin.register(Profile)
@@ -33,6 +33,15 @@ class SkillAdmin(admin.ModelAdmin):
     list_editable = ["category", "proficiency", "order"]
     list_filter = ["category"]
     ordering = ["category", "order", "name"]
+
+
+@admin.register(Certificate)
+class CertificateAdmin(admin.ModelAdmin):
+    list_display = ["title", "category", "issuer", "order"]
+    list_editable = ["category", "order"]
+    list_filter = ["category"]
+    search_fields = ["title", "issuer"]
+    ordering = ["order", "title"]
 
 
 @admin.register(ContactMessage)

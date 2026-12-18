@@ -97,6 +97,32 @@ class Skill(models.Model):
         return self.name
 
 
+class Certificate(models.Model):
+    CATEGORY_CHOICES = [
+        ("reseaux", "Réseaux & IoT"),
+        ("cybersecurite", "Cybersécurité"),
+        ("data-ia", "Data & IA"),
+        ("numerique", "Numérique & business"),
+        ("autre", "Autres"),
+    ]
+
+    title = models.CharField("titre", max_length=160)
+    issuer = models.CharField("organisme", max_length=120, blank=True)
+    category = models.CharField(
+        "catégorie", max_length=20, choices=CATEGORY_CHOICES, default="autre"
+    )
+    credential_url = models.URLField("lien de vérification", blank=True)
+    order = models.PositiveIntegerField("ordre d'affichage", default=0)
+
+    class Meta:
+        ordering = ["order", "title"]
+        verbose_name = "certificat"
+        verbose_name_plural = "certificats"
+
+    def __str__(self):
+        return self.title
+
+
 class ContactMessage(models.Model):
     name = models.CharField("nom", max_length=100)
     email = models.EmailField("adresse e-mail")

@@ -13,3 +13,4 @@ django-otp==1.8.1
 django-anymail==15.3
 cloudinary==1.48.0
 django-cloudinary-storage==0.3.0
+reportlab==5.1.3
