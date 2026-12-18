@@ -5,8 +5,9 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import PasswordResetForm
 from django.core.cache import cache
-from django.http import HttpResponseNotAllowed
-from django.shortcuts import redirect, render
+from django.http import FileResponse, Http404, HttpResponseNotAllowed
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.text import slugify
 
 from .forms import ContactForm
 from .middleware import client_ip
@@ -90,3 +91,47 @@ def home(request):
         "form": form,
     }
     return render(request, "portfolio/home.html", context)
+
+
+def certificate_pdf(request, pk):
+    """Sert le PDF d'un certificat depuis le portfolio lui-même.
+
+    La livraison Cloudinary des PDF est restreinte sur le compte (401),
+    donc l'affichage ne dépend plus de l'URL du stockage : on lit le
+    fichier via le stockage, avec repli sur le PDF versionné dans le
+    dépôt (``certificates_data/``). Aucun chemin interne n'est exposé.
+    """
+    certificate = get_object_or_404(Certificate, pk=pk)
+    filename = f"{slugify(certificate.title) or 'certificat'}.pdf"
+
+    if certificate.pdf:
+        try:
+            handle = certificate.pdf.open("rb")
+            # Force une première lecture : un stockage distant restreint
+            # (Cloudinary 401) échoue ici et bascule sur le repli.
+            first = handle.read(1)
+            if not first:
+                raise OSError("PDF vide dans le stockage")
+            handle.seek(0)
+            return FileResponse(
+                handle, content_type="application/pdf",
+                filename=filename, as_attachment=False,
+            )
+        except Exception:
+            logger.warning(
+                "Lecture du PDF du certificat %s impossible via le "
+                "stockage, repli sur le fichier versionné.", certificate.pk,
+            )
+
+    from .certificate_import import CERTIFICATE_FILES, DATA_DIR
+
+    versioned = CERTIFICATE_FILES.get(certificate.title)
+    if versioned:
+        path = DATA_DIR / versioned
+        if path.exists():
+            return FileResponse(
+                path.open("rb"), content_type="application/pdf",
+                filename=filename, as_attachment=False,
+            )
+
+    raise Http404("Certificat introuvable.")

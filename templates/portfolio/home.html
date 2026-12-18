@@ -139,12 +139,12 @@
         {% if certificates %}
           <div class="certificate-grid">
             {% for certificate in certificates %}
-              <article class="certificate-card reveal{% if certificate.pdf %} certificate-card-clickable{% endif %}">
+              <article class="certificate-card reveal{% if certificate.pdf_available %} certificate-card-clickable{% endif %}">
                 <span class="certificate-icon" aria-hidden="true">✳</span>
                 <div>
                   <h3>{{ certificate.title }}</h3>
                   <p>{{ certificate.get_category_display }}{% if certificate.issuer %} · {{ certificate.issuer }}{% endif %}</p>
-                  {% if certificate.pdf %}<a class="certificate-open" href="{{ certificate.pdf.url }}" target="_blank" rel="noopener noreferrer" aria-label="Voir le certificat {{ certificate.title }} (PDF, nouvel onglet)">Voir le certificat <span aria-hidden="true">↗</span></a>{% endif %}
+                  {% if certificate.pdf_available %}<a class="certificate-open" href="{% url 'certificate-pdf' certificate.pk %}" target="_blank" rel="noopener noreferrer" aria-label="Voir le certificat {{ certificate.title }} (PDF, nouvel onglet)">Voir le certificat <span aria-hidden="true">↗</span></a>{% endif %}
                   {% if certificate.credential_url %}<a class="certificate-verify" href="{{ certificate.credential_url }}" target="_blank" rel="noopener noreferrer">Vérifier <span aria-hidden="true">↗</span></a>{% endif %}
                 </div>
               </article>

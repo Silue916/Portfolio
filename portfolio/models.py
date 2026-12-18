@@ -133,6 +133,16 @@ class Certificate(models.Model):
         verbose_name = "certificat"
         verbose_name_plural = "certificats"
 
+    @property
+    def pdf_available(self):
+        """Vrai si un PDF peut être servi : stockage ou fichier versionné."""
+        if self.pdf:
+            return True
+        from .certificate_import import CERTIFICATE_FILES, DATA_DIR
+
+        filename = CERTIFICATE_FILES.get(self.title)
+        return bool(filename and (DATA_DIR / filename).exists())
+
     def __str__(self):
         return self.title
 

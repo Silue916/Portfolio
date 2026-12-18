@@ -750,8 +750,68 @@ class CertificateTests(TestCase):
                 response = self.client.get(reverse("home"))
 
         self.assertContains(response, "Voir le certificat")
-        self.assertContains(response, "/media/certificates/networking-basics.pdf")
+        self.assertContains(
+            response, reverse("certificate-pdf", args=[certificate.pk])
+        )
+        self.assertNotContains(response, "/media/certificates/")
         self.assertContains(response, 'target="_blank"')
+
+    def test_homepage_links_fifteen_certificates_to_pdf_view(self):
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.content.count(b'href="/certificats/'), 15)
+        self.assertNotContains(response, "res.cloudinary.com")
+
+    def test_certificate_pdf_view_serves_stored_pdf_inline(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=Path(media_root), MEDIA_URL="/media/"):
+                certificate = Certificate.objects.create(
+                    title="Certificat Stockage", category="autre"
+                )
+                certificate.pdf.save(
+                    "stockage.pdf",
+                    SimpleUploadedFile(
+                        "stockage.pdf", b"%PDF-1.4 stocke",
+                        content_type="application/pdf",
+                    ),
+                    save=True,
+                )
+                response = self.client.get(
+                    reverse("certificate-pdf", args=[certificate.pk])
+                )
+                content = b"".join(response.streaming_content)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn("inline", response["Content-Disposition"])
+        self.assertTrue(content.startswith(b"%PDF"))
+
+    def test_certificate_pdf_view_falls_back_to_versioned_pdf(self):
+        # Sans PDF en stockage (cas Cloudinary restreint en production),
+        # le fichier versionné du dépôt est servi.
+        certificate = Certificate.objects.get(title="Networking Basics")
+        certificate.pdf = ""
+        certificate.save(update_fields=["pdf"])
+        response = self.client.get(
+            reverse("certificate-pdf", args=[certificate.pk])
+        )
+        content = b"".join(response.streaming_content)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn("inline", response["Content-Disposition"])
+        self.assertTrue(content.startswith(b"%PDF"))
+        self.assertGreater(len(content), 10000)
+
+    def test_certificate_pdf_view_404_when_absent(self):
+        certificate = Certificate.objects.create(
+            title="Sans PDF", category="autre"
+        )
+        response = self.client.get(
+            reverse("certificate-pdf", args=[certificate.pk])
+        )
+        self.assertEqual(response.status_code, 404)
+        response = self.client.get(
+            reverse("certificate-pdf", args=[999999])
+        )
+        self.assertEqual(response.status_code, 404)
 
     def test_versioned_certificate_pdfs_cover_the_fifteen_titles(self):
         from .certificate_import import CERTIFICATE_FILES, DATA_DIR
