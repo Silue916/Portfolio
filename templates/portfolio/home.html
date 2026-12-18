@@ -144,7 +144,7 @@
                 <div>
                   <h3>{{ certificate.title }}</h3>
                   <p>{{ certificate.get_category_display }}{% if certificate.issuer %} · {{ certificate.issuer }}{% endif %}</p>
-                  {% if certificate.pdf_available %}<a class="certificate-open" href="{% url 'certificate-pdf' certificate.pk %}" target="_blank" rel="noopener noreferrer" aria-label="Voir le certificat {{ certificate.title }} (PDF, nouvel onglet)">Voir le certificat <span aria-hidden="true">↗</span></a>{% endif %}
+                  {% if certificate.pdf_available %}<a class="certificate-open" href="{% url 'certificate-viewer' certificate.pk %}" aria-label="Voir le certificat {{ certificate.title }}">Voir le certificat <span aria-hidden="true">→</span></a>{% endif %}
                   {% if certificate.credential_url %}<a class="certificate-verify" href="{{ certificate.credential_url }}" target="_blank" rel="noopener noreferrer">Vérifier <span aria-hidden="true">↗</span></a>{% endif %}
                 </div>
               </article>
@@ -168,7 +168,7 @@
           {% if messages %}{% for message in messages %}<div class="notice{% if message.tags == 'error' %} notice-error{% else %} notice-success{% endif %}" role="status">{{ message }}</div>{% endfor %}{% endif %}
           <form method="post" class="contact-form">
             {% csrf_token %}
-            <div aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px"><label>Ne pas remplir<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+            <div aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap"><label>Ne pas remplir<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
             {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
             <div class="form-row">
               <div class="form-field"><label for="{{ form.name.id_for_label }}">Votre nom</label>{{ form.name }}{{ form.name.errors }}</div>

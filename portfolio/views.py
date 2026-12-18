@@ -93,6 +93,52 @@ def home(request):
     return render(request, "portfolio/home.html", context)
 
 
+def certificate_viewer(request, pk):
+    """Visionneuse d'un certificat avec retour évident vers le portfolio.
+
+    Sur iPhone, ouvrir le PDF directement (même en nouvel onglet) laisse
+    l'utilisateur sans moyen visible de revenir. Cette page garde donc
+    un en-tête fixe avec un bouton « Retour au portfolio » bien visible
+    au-dessus du PDF affiché en dessous, dans le même onglet.
+    """
+    certificate = get_object_or_404(Certificate, pk=pk)
+    if not certificate.pdf_available:
+        raise Http404("Certificat introuvable.")
+    from .certificate_import import CERTIFICATE_FILES, DATA_DIR
+
+    versioned = CERTIFICATE_FILES.get(certificate.title)
+    preview = (
+        DATA_DIR / "previews" / f"{versioned.rsplit('.', 1)[0]}.jpg"
+        if versioned else None
+    )
+    return render(
+        request,
+        "portfolio/certificate.html",
+        {
+            "certificate": certificate,
+            # Aperçu image : fiable sur iPhone, où un PDF en iframe
+            # peut rester blanc ou non défilant.
+            "preview_available": bool(preview and preview.exists()),
+        },
+    )
+
+
+def certificate_preview(request, pk):
+    """Sert l'aperçu image (première page) d'un certificat versionné."""
+    certificate = get_object_or_404(Certificate, pk=pk)
+    from .certificate_import import CERTIFICATE_FILES, DATA_DIR
+
+    versioned = CERTIFICATE_FILES.get(certificate.title)
+    if versioned:
+        path = DATA_DIR / "previews" / f"{versioned.rsplit('.', 1)[0]}.jpg"
+        if path.exists():
+            return FileResponse(
+                path.open("rb"), content_type="image/jpeg",
+                filename=path.name, as_attachment=False,
+            )
+    raise Http404("Aperçu introuvable.")
+
+
 def certificate_pdf(request, pk):
     """Sert le PDF d'un certificat depuis le portfolio lui-même.
 

@@ -751,10 +751,36 @@ class CertificateTests(TestCase):
 
         self.assertContains(response, "Voir le certificat")
         self.assertContains(
-            response, reverse("certificate-pdf", args=[certificate.pk])
+            response, reverse("certificate-viewer", args=[certificate.pk])
         )
         self.assertNotContains(response, "/media/certificates/")
-        self.assertContains(response, 'target="_blank"')
+
+    def test_certificate_viewer_has_obvious_back_button(self):
+        # Sur iPhone, le PDF seul ne laisse aucun retour visible :
+        # la visionneuse garde un bouton retour vers les certificats.
+        certificate = Certificate.objects.get(title="Networking Basics")
+        response = self.client.get(
+            reverse("certificate-viewer", args=[certificate.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "← Retour au portfolio")
+        self.assertContains(response, f'href="{reverse("home")}#certificats"')
+        self.assertContains(response, "Networking Basics")
+        self.assertContains(
+            response, reverse("certificate-pdf", args=[certificate.pk])
+        )
+        self.assertContains(
+            response, reverse("certificate-preview", args=[certificate.pk])
+        )
+        preview = self.client.get(
+            reverse("certificate-preview", args=[certificate.pk])
+        )
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(preview["Content-Type"], "image/jpeg")
+        response = self.client.get(
+            reverse("certificate-viewer", args=[999999])
+        )
+        self.assertEqual(response.status_code, 404)
 
     def test_homepage_links_fifteen_certificates_to_pdf_view(self):
         response = self.client.get(reverse("home"))
