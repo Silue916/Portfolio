@@ -37,11 +37,15 @@ class SkillAdmin(admin.ModelAdmin):
 
 @admin.register(Certificate)
 class CertificateAdmin(admin.ModelAdmin):
-    list_display = ["title", "category", "issuer", "order"]
+    list_display = ["title", "category", "issuer", "has_pdf", "order"]
     list_editable = ["category", "order"]
     list_filter = ["category"]
     search_fields = ["title", "issuer"]
     ordering = ["order", "title"]
+
+    @admin.display(boolean=True, description="PDF")
+    def has_pdf(self, obj):
+        return bool(obj.pdf)
 
 
 @admin.register(ContactMessage)

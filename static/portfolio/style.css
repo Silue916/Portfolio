@@ -157,6 +157,12 @@ h2 .accent-text { font-style: italic; }
 .certificate-card p { margin: 0; color: var(--muted); font-size: .82rem; text-transform: uppercase; letter-spacing: .07em; }
 .certificate-card a { display: inline-block; margin-top: 10px; font-size: .83rem; font-weight: 700; color: var(--green); }
 .certificate-card a span { color: var(--gold); }
+/* Carte entière cliquable quand le PDF existe (lien étiré), le lien
+   « Vérifier » reste cliquable par-dessus. */
+.certificate-card-clickable { position: relative; cursor: pointer; }
+.certificate-card-clickable .certificate-open::after { content: ""; position: absolute; inset: 0; border-radius: 18px; }
+.certificate-card-clickable .certificate-verify { position: relative; z-index: 1; margin-left: 14px; }
+.certificate-card-clickable:focus-within { border-color: rgba(185, 138, 47, .8); box-shadow: var(--shadow); }
 
 /* Contact */
 .contact-section { background: var(--green); color: #f7f2e7; }

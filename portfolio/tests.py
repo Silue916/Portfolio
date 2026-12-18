@@ -734,6 +734,38 @@ class CertificateTests(TestCase):
             Certificate.objects.filter(title="Networking Basics").exists()
         )
 
+    def test_certificate_with_pdf_is_clickable(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=Path(media_root), MEDIA_URL="/media/"):
+                certificate = Certificate.objects.get(title="Networking Basics")
+                certificate.pdf.save(
+                    "networking-basics.pdf",
+                    SimpleUploadedFile(
+                        "networking-basics.pdf",
+                        b"%PDF-1.4 certificat",
+                        content_type="application/pdf",
+                    ),
+                    save=True,
+                )
+                response = self.client.get(reverse("home"))
+
+        self.assertContains(response, "Voir le certificat")
+        self.assertContains(response, "/media/certificates/networking-basics.pdf")
+        self.assertContains(response, 'target="_blank"')
+
+    def test_versioned_certificate_pdfs_cover_the_fifteen_titles(self):
+        from .certificate_import import CERTIFICATE_FILES, DATA_DIR
+
+        self.assertEqual(len(CERTIFICATE_FILES), 15)
+        self.assertEqual(
+            set(CERTIFICATE_FILES),
+            set(Certificate.objects.values_list("title", flat=True)),
+        )
+        for filename in CERTIFICATE_FILES.values():
+            path = DATA_DIR / filename
+            self.assertTrue(path.exists(), filename)
+            self.assertTrue(path.read_bytes()[:4] == b"%PDF", filename)
+
 
 class CvDownloadTests(TestCase):
     def test_cv_download_returns_pdf_with_profile(self):
@@ -748,6 +780,16 @@ class CvDownloadTests(TestCase):
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertIn("attachment", response["Content-Disposition"])
         self.assertTrue(response.content.startswith(b"%PDF"))
+
+    def test_cv_pdf_carries_portfolio_qr_code(self):
+        from .cv import PORTFOLIO_URL, _qr_reader, build_cv_pdf
+
+        self.assertIsNotNone(_qr_reader())
+        Profile.objects.create(name="Camille Martin", role="Digitalisation")
+        pdf = build_cv_pdf(Profile.objects.first(), [], [], [])
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        # Le QR est cliquable : l'annotation de lien porte l'URL du portfolio.
+        self.assertIn(PORTFOLIO_URL.encode(), pdf)
 
     def test_homepage_shows_cv_download_button(self):
         response = self.client.get(reverse("home"))

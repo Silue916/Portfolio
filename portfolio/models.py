@@ -1,5 +1,11 @@
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import (
+    FileExtensionValidator,
+    MaxValueValidator,
+    MinValueValidator,
+)
 from django.db import models
+
+from .storages import certificate_storage
 
 
 class Profile(models.Model):
@@ -112,6 +118,14 @@ class Certificate(models.Model):
         "catégorie", max_length=20, choices=CATEGORY_CHOICES, default="autre"
     )
     credential_url = models.URLField("lien de vérification", blank=True)
+    pdf = models.FileField(
+        "certificat (PDF)",
+        upload_to="certificates/",
+        storage=certificate_storage,
+        blank=True,
+        validators=[FileExtensionValidator(["pdf"])],
+        help_text="Le PDF s'ouvre au clic sur le certificat, dans un nouvel onglet.",
+    )
     order = models.PositiveIntegerField("ordre d'affichage", default=0)
 
     class Meta:
